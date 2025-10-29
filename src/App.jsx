@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, DollarSign, Users, TrendingUp, Calendar, Phone, User, AlertCircle } from 'lucide-react';
 import './storage';
+import api from './services/api';
 
 // Storage keys
 const BORROWERS_KEY = 'borrowers';
@@ -21,59 +22,67 @@ const MicroLoanDashboard = () => {
     loadData();
   }, []);
 
-  const loadData = async () => {
-    try {
-      const [borrowersRes, loansRes, paymentsRes] = await Promise.all([
-        window.storage.get(BORROWERS_KEY).catch(() => null),
-        window.storage.get(LOANS_KEY).catch(() => null),
-        window.storage.get(PAYMENTS_KEY).catch(() => null)
-      ]);
+const loadData = async () => {
+  try {
+    const [borrowersData, loansData, paymentsData] = await Promise.all([
+      api.getBorrowers(),
+      api.getLoans('active'),
+      api.getPayments()
+    ]);
 
-      setBorrowers(borrowersRes ? JSON.parse(borrowersRes.value) : []);
-      setLoans(loansRes ? JSON.parse(loansRes.value) : []);
-      setPayments(paymentsRes ? JSON.parse(paymentsRes.value) : []);
-    } catch (error) {
-      console.error('Error loading data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    setBorrowers(borrowersData);
+    setLoans(loansData);
+    setPayments(paymentsData);
+  } catch (error) {
+    console.error('Error loading data:', error);
+    alert('Failed to load data. Please check your connection.');
+  } finally {
+    setLoading(false);
+  }
+};
 
-  const saveBorrowers = async (data) => {
-    try {
-      await window.storage.set(BORROWERS_KEY, JSON.stringify(data));
-      setBorrowers(data);
-      return true;
-    } catch (error) {
-      console.error('Error saving borrowers:', error);
-      alert('Error saving borrower. Please try again.');
-      return false;
-    }
-  };
+// Change saveBorrowers
+const saveBorrowers = async (data) => {
+  try {
+    const newBorrower = data[data.length - 1]; // Get the new one
+    const created = await api.createBorrower(newBorrower);
+    setBorrowers([...borrowers, created]);
+    return true;
+  } catch (error) {
+    console.error('Error saving borrower:', error);
+    alert('Error saving borrower: ' + error.message);
+    return false;
+  }
+};
 
-  const saveLoans = async (data) => {
-    try {
-      await window.storage.set(LOANS_KEY, JSON.stringify(data));
-      setLoans(data);
-      return true;
-    } catch (error) {
-      console.error('Error saving loans:', error);
-      alert('Error saving loan. Please try again.');
-      return false;
-    }
-  };
+// Change saveLoans
+const saveLoans = async (data) => {
+  try {
+    const newLoan = data[data.length - 1];
+    const created = await api.disburseLoan(newLoan);
+    setLoans([...loans, created]);
+    return true;
+  } catch (error) {
+    console.error('Error saving loan:', error);
+    alert('Error saving loan: ' + error.message);
+    return false;
+  }
+};
 
-  const savePayments = async (data) => {
-    try {
-      await window.storage.set(PAYMENTS_KEY, JSON.stringify(data));
-      setPayments(data);
-      return true;
-    } catch (error) {
-      console.error('Error saving payments:', error);
-      alert('Error saving payment. Please try again.');
-      return false;
-    }
-  };
+// Change savePayments
+const savePayments = async (data) => {
+  try {
+    const newPayment = data[data.length - 1];
+    const created = await api.recordPayment(newPayment);
+    setPayments([...payments, created]);
+    await loadData(); // Reload to get updated balances
+    return true;
+  } catch (error) {
+    console.error('Error saving payment:', error);
+    alert('Error saving payment: ' + error.message);
+    return false;
+  }
+};
 
   // Calculate stats
   const activeLoans = loans.filter(l => l.status === 'active');
